@@ -262,3 +262,56 @@ test('authenticated user can filter jobs by salary range', function () {
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.salary_min', 800000);
 });
+
+test('authenticated user can sort jobs by highest salary', function () {
+    $user = \App\Models\User::factory()->create();
+
+    \App\Models\Job::factory()->create([
+        'user_id' => $user->id,
+        'salary_min' => 20000,
+        'salary_max' => 30000,
+    ]);
+
+    \App\Models\Job::factory()->create([
+        'user_id' => $user->id,
+        'salary_min' => 50000,
+        'salary_max' => 70000,
+    ]);
+
+    $response = $this->actingAs($user, 'sanctum')
+        ->getJson('/api/jobs?sort=salary_high');
+
+    $response->assertOk()
+        ->assertJsonPath('data.0.salary_max', 70000)
+        ->assertJsonPath('data.1.salary_max', 30000);
+});
+test('authenticated user cannot use invalid sorting option', function () {
+    $user = \App\Models\User::factory()->create();
+
+    $response = $this->actingAs($user, 'sanctum')
+        ->getJson('/api/jobs?sort=invalid');
+
+    $response->assertUnprocessable()
+        ->assertJsonValidationErrors(['sort']);
+});
+
+test('authenticated user can sort jobs by oldest first', function () {
+    $user = \App\Models\User::factory()->create();
+
+    $oldJob = \App\Models\Job::factory()->create([
+        'user_id' => $user->id,
+        'created_at' => now()->subDays(5),
+    ]);
+
+    $newJob = \App\Models\Job::factory()->create([
+        'user_id' => $user->id,
+        'created_at' => now(),
+    ]);
+
+    $response = $this->actingAs($user, 'sanctum')
+        ->getJson('/api/jobs?sort=oldest');
+
+    $response->assertOk()
+        ->assertJsonPath('data.0.id', $oldJob->id)
+        ->assertJsonPath('data.1.id', $newJob->id);
+});

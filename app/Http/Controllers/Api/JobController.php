@@ -12,6 +12,14 @@ class JobController extends Controller
 {
     public function index(Request $request)
     {
+        $request->validate([
+            'search' => 'nullable|string',
+            'employment_type' => 'nullable|in:full-time,part-time,contract,internship',
+            'status' => 'nullable|string',
+            'salary_min' => 'nullable|numeric|min:0',
+            'salary_max' => 'nullable|numeric|min:0',
+            'sort' => 'nullable|in:oldest,salary_high,salary_low',
+        ]);
         $jobs = Job::where('user_id', $request->user()->id)
             ->when($request->search, function ($query, $search) {
                 $query->where(function ($q) use ($search) {
@@ -26,13 +34,20 @@ class JobController extends Controller
             ->when($request->status, function ($query, $status) {
                 $query->where('status', $status);
             })
-            ->when($request->salary_min, function ($query, $salary) {
-                $query->where('salary_max', '>=', $salary);
+            ->when($request->filled('salary_min'), function ($query) use ($request) {
+                $query->where('salary_max', '>=', $request->salary_min);
             })
-            ->when($request->salary_max, function ($query, $salary) {
-                $query->where('salary_min', '<=', $salary);
+            ->when($request->filled('salary_max'), function ($query) use ($request) {
+                $query->where('salary_min', '<=', $request->salary_max);
             })
-            ->latest()
+            ->when($request->sort, function ($query, $sort) {
+                match ($sort) {
+                    'oldest' => $query->orderBy('created_at', 'asc'),
+                    'salary_high' => $query->orderBy('salary_max', 'desc'),
+                    'salary_low' => $query->orderBy('salary_min', 'asc'),
+                    default => $query->latest(),
+                };
+            })
             ->paginate(10);
     
         return JobResource::collection($jobs);
