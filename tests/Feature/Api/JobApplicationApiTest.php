@@ -123,4 +123,47 @@ public function test_admin_cannot_set_invalid_application_status(): void
 
     $response->assertStatus(422);
 }
+
+public function test_guest_cannot_update_application_status(): void
+{
+    $applicant = User::factory()->create();
+
+    $job = Job::factory()->create();
+
+    $application = JobApplication::factory()->create([
+        'user_id' => $applicant->id,
+        'job_id' => $job->id,
+        'status' => 'pending',
+    ]);
+
+    $response = $this->patchJson(
+        "/api/admin/applications/{$application->id}/status",
+        ['status' => 'shortlisted']
+    );
+
+    $response->assertStatus(401);
+
+    $this->assertDatabaseHas('job_applications', [
+        'id' => $application->id,
+        'status' => 'pending',
+    ]);
+}
+
+public function test_admin_cannot_update_nonexistent_application(): void
+{
+    $admin = User::factory()->create([
+        'role' => 'admin',
+    ]);
+
+    Sanctum::actingAs($admin);
+
+    $response = $this->patchJson(
+        '/api/admin/applications/99999/status',
+        ['status' => 'shortlisted']
+    );
+
+    $response->assertStatus(404);
+}
+
+
 }
